@@ -1,0 +1,678 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ledger报告 - 入院记录CSP逻辑验证器</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", "PingFang SC", "Hiragino Sans GB", sans-serif;
+            background: #f5f7fa;
+            color: #333;
+            line-height: 1.6;
+        }
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 20px;
+        }
+        /* 头部样式 */
+        .header {
+            background: linear-gradient(135deg, #1890ff 0%, #0050b3 100%);
+            color: white;
+            padding: 30px 0;
+            margin-bottom: 30px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.15);
+        }
+        .header h1 {
+            text-align: center;
+            font-size: 28px;
+            font-weight: 600;
+        }
+        .header p {
+            text-align: center;
+            margin-top: 8px;
+            opacity: 0.9;
+            font-size: 14px;
+        }
+        /* 报告信息 */
+        .report-info {
+            background: white;
+            border-radius: 8px;
+            padding: 16px 24px;
+            margin-bottom: 24px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 12px;
+        }
+        .report-info .info-item {
+            color: #666;
+            font-size: 14px;
+        }
+        .report-info .info-item strong {
+            color: #333;
+        }
+        /* 摘要卡片 */
+        .summary-cards {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 16px;
+            margin-bottom: 24px;
+        }
+        .summary-card {
+            background: linear-gradient(135deg, #f6ffed 0%, #e6fffb 100%);
+            border: 1px solid #b7eb8f;
+            border-radius: 8px;
+            padding: 20px;
+            text-align: center;
+        }
+        .summary-card .number {
+            font-size: 36px;
+            font-weight: 700;
+            color: #333;
+        }
+        .summary-card .label {
+            font-size: 14px;
+            color: #666;
+            margin-top: 4px;
+        }
+        .summary-card.violations {
+            background: linear-gradient(135deg, #fff1f0 0%, #ffebe8 100%);
+            border-color: #ffa39e;
+        }
+        .summary-card.rate {
+            background: linear-gradient(135deg, #fff7e6 0%, #ffecd9 100%);
+            border-color: #ffd591;
+        }
+        .summary-card.rate .number {
+            color: #d48806;
+        }
+        .summary-card.clean {
+            background: linear-gradient(135deg, #e6f7ff 0%, #bae7ff 100%);
+            border-color: #91d5ff;
+        }
+        /* ASCII柱状图 */
+        .chart-section {
+            background: white;
+            border-radius: 8px;
+            padding: 24px;
+            margin-bottom: 24px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+        }
+        .chart-section h2 {
+            font-size: 18px;
+            margin-bottom: 20px;
+            color: #1890ff;
+            border-left: 4px solid #1890ff;
+            padding-left: 12px;
+        }
+        .ascii-chart {
+            font-family: "Consolas", "Monaco", "Courier New", monospace;
+            font-size: 13px;
+            line-height: 1.8;
+            background: #fafafa;
+            padding: 16px;
+            border-radius: 6px;
+            overflow-x: auto;
+            white-space: pre;
+        }
+        .ascii-chart .bar-critical { color: #cf1322; }
+        .ascii-chart .bar-warning { color: #d48806; }
+        .ascii-chart .bar-info { color: #096dd9; }
+        .ascii-chart .label { color: #333; }
+        .ascii-chart .value { color: #666; }
+        /* 明细表 */
+        .detail-section {
+            background: white;
+            border-radius: 8px;
+            padding: 24px;
+            margin-bottom: 24px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+        }
+        .detail-section h2 {
+            font-size: 18px;
+            margin-bottom: 20px;
+            color: #1890ff;
+            border-left: 4px solid #1890ff;
+            padding-left: 12px;
+        }
+        .patient-group {
+            margin-bottom: 24px;
+            border: 1px solid #e8e8e8;
+            border-radius: 8px;
+            overflow: hidden;
+        }
+        .patient-header {
+            background: #fafafa;
+            padding: 12px 16px;
+            border-bottom: 1px solid #e8e8e8;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .patient-header .patient-id {
+            font-weight: 600;
+            color: #333;
+        }
+        .patient-header .patient-info {
+            color: #666;
+            font-size: 13px;
+        }
+        .patient-header .violation-count {
+            background: #fff1f0;
+            color: #cf1322;
+            padding: 4px 12px;
+            border-radius: 4px;
+            font-size: 12px;
+            font-weight: 500;
+        }
+        .violation-list {
+            padding: 0;
+        }
+        .violation-item {
+            padding: 12px 16px;
+            border-bottom: 1px solid #f0f0f0;
+            display: flex;
+            gap: 16px;
+            align-items: flex-start;
+        }
+        .violation-item:last-child {
+            border-bottom: none;
+        }
+        .severity-indicator {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            margin-top: 6px;
+            flex-shrink: 0;
+        }
+        .severity-indicator.critical { background: #ff4d4f; }
+        .severity-indicator.warning { background: #faad14; }
+        .severity-indicator.info { background: #1890ff; }
+        .violation-content {
+            flex: 1;
+        }
+        .violation-content .constraint-name {
+            font-weight: 500;
+            color: #333;
+            margin-bottom: 4px;
+        }
+        .violation-content .constraint-desc {
+            color: #666;
+            font-size: 13px;
+            margin-bottom: 8px;
+        }
+        .violation-content .actual-value {
+            color: #cf1322;
+            font-size: 13px;
+            margin-bottom: 4px;
+        }
+        .violation-content .suggestion {
+            color: #52c41a;
+            font-size: 13px;
+        }
+        /* 严重程度标签 */
+        .severity-badge {
+            display: inline-block;
+            padding: 2px 8px;
+            border-radius: 4px;
+            font-size: 12px;
+            font-weight: 500;
+        }
+        .severity-badge.critical {
+            background: #fff1f0;
+            color: #cf1322;
+            border: 1px solid #ffa39e;
+        }
+        .severity-badge.warning {
+            background: #fffbe6;
+            color: #d48806;
+            border: 1px solid #ffe58f;
+        }
+        .severity-badge.info {
+            background: #e6f7ff;
+            color: #096dd9;
+            border: 1px solid #91d5ff;
+        }
+        /* 操作按钮 */
+        .actions {
+            display: flex;
+            gap: 12px;
+            margin-bottom: 24px;
+            flex-wrap: wrap;
+        }
+        .btn {
+            padding: 10px 20px;
+            border: none;
+            border-radius: 6px;
+            font-size: 14px;
+            font-weight: 500;
+            cursor: pointer;
+            transition: all 0.3s;
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .btn-primary {
+            background: #1890ff;
+            color: white;
+        }
+        .btn-primary:hover {
+            background: #0050b3;
+        }
+        .btn-success {
+            background: #52c41a;
+            color: white;
+        }
+        .btn-success:hover {
+            background: #389e0d;
+        }
+        /* 页脚 */
+        .footer {
+            text-align: center;
+            padding: 20px;
+            color: #999;
+            font-size: 12px;
+        }
+        /* 无数据提示 */
+        .no-data {
+            text-align: center;
+            padding: 60px 20px;
+            color: #999;
+        }
+        .no-data .icon {
+            font-size: 48px;
+            margin-bottom: 16px;
+        }
+        /* 响应式 */
+        @media (max-width: 768px) {
+            .summary-cards {
+                grid-template-columns: repeat(2, 1fr);
+            }
+            .report-info {
+                flex-direction: column;
+                align-items: flex-start;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>入院记录CSP逻辑验证 - Ledger报告</h1>
+        <p>基于约束满足问题（CSP）的入院记录逻辑验证结果</p>
+    </div>
+
+    <div class="container">
+        <!-- 报告信息 -->
+        <div class="report-info">
+            <div class="info-item">
+                <strong>数据来源:</strong> <span id="dataSource">-</span>
+            </div>
+            <div class="info-item">
+                <strong>生成时间:</strong> <span id="generateTime">-</span>
+            </div>
+            <div class="info-item">
+                <strong>验证引擎:</strong> python-constraint CSP
+            </div>
+        </div>
+
+        <!-- 操作按钮 -->
+        <div class="actions">
+            <button class="btn btn-success" id="exportCsvBtn">
+                <span>📥</span> 导出CSV报告
+            </button>
+            <button class="btn btn-primary" id="printBtn">
+                <span>🖨️</span> 打印报告
+            </button>
+        </div>
+
+        <!-- 摘要卡片 -->
+        <div class="summary-cards">
+            <div class="summary-card">
+                <div class="number" id="totalRecords">0</div>
+                <div class="label">总记录数</div>
+            </div>
+            <div class="summary-card violations">
+                <div class="number" id="totalViolations">0</div>
+                <div class="label">约束违反数</div>
+            </div>
+            <div class="summary-card violations">
+                <div class="number" id="recordsWithViolations">0</div>
+                <div class="label">违规记录数</div>
+            </div>
+            <div class="summary-card rate">
+                <div class="number" id="violationRate">0%</div>
+                <div class="label">违规率</div>
+            </div>
+            <div class="summary-card clean">
+                <div class="number" id="cleanRecords">0</div>
+                <div class="label">合规记录数</div>
+            </div>
+        </div>
+
+        <!-- ASCII柱状图 -->
+        <div class="chart-section">
+            <h2>按约束类型分布</h2>
+            <div class="ascii-chart" id="constraintChart">
+                正在加载...
+            </div>
+        </div>
+
+        <!-- 严重程度分布 -->
+        <div class="chart-section">
+            <h2>按严重程度分布</h2>
+            <div class="ascii-chart" id="severityChart">
+                正在加载...
+            </div>
+        </div>
+
+        <!-- 违反明细 -->
+        <div class="detail-section">
+            <h2>违反明细（按患者聚合）</h2>
+            <div id="violationsList">
+                <div class="no-data">
+                    <div class="icon">📋</div>
+                    <p>正在加载...</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="footer">
+        <p>入院记录CSP逻辑验证器 v1.0.0 | 技术支持：基于 python-constraint 约束引擎</p>
+    </div>
+
+    <script>
+        // 全局数据存储
+        let ledgerData = null;
+
+        // 初始化 - 从URL参数或父窗口获取数据
+        function init() {
+            // 尝试从URL参数获取JSON数据
+            const urlParams = new URLSearchParams(window.location.search);
+            const dataParam = urlParams.get('data');
+
+            if (dataParam) {
+                try {
+                    ledgerData = JSON.parse(decodeURIComponent(dataParam));
+                    renderReport(ledgerData);
+                } catch (e) {
+                    showError('数据解析失败');
+                }
+            } else if (window.opener && window.opener.ledgerData) {
+                // 尝试从父窗口获取数据
+                ledgerData = window.opener.ledgerData;
+                renderReport(ledgerData);
+            } else {
+                // 尝试从当前页面获取嵌入的数据
+                const embeddedData = document.getElementById('ledgerData');
+                if (embeddedData) {
+                    try {
+                        ledgerData = JSON.parse(embeddedData.textContent);
+                        renderReport(ledgerData);
+                    } catch (e) {
+                        showError('数据解析失败');
+                    }
+                }
+            }
+
+            // 设置生成时间
+            document.getElementById('generateTime').textContent = new Date().toLocaleString('zh-CN');
+        }
+
+        // 渲染报告
+        function renderReport(data) {
+            if (!data || !data.summary) {
+                showError('数据格式错误');
+                return;
+            }
+
+            const summary = data.summary;
+            const violations = data.violations || [];
+
+            // 更新摘要卡片
+            document.getElementById('totalRecords').textContent = summary.total_records || 0;
+            document.getElementById('totalViolations').textContent = summary.total_violations || 0;
+            document.getElementById('recordsWithViolations').textContent = summary.records_with_violations || 0;
+
+            const rate = summary.violation_rate || 0;
+            document.getElementById('violationRate').textContent = rate.toFixed(1) + '%';
+
+            const cleanRecords = (summary.total_records || 0) - (summary.records_with_violations || 0);
+            document.getElementById('cleanRecords').textContent = cleanRecords;
+
+            // 渲染ASCII柱状图
+            renderConstraintChart(summary.by_constraint);
+            renderSeverityChart(summary.by_severity);
+
+            // 渲染违反明细
+            renderViolationsList(violations);
+        }
+
+        // 渲染约束类型分布ASCII图
+        function renderConstraintChart(byConstraint) {
+            const container = document.getElementById('constraintChart');
+            if (!byConstraint || Object.keys(byConstraint).length === 0) {
+                container.innerHTML = '<span class="value">（无违反记录）</span>';
+                return;
+            }
+
+            const entries = Object.entries(byConstraint);
+            const maxCount = Math.max(...entries.map(e => e[1]));
+            const maxBarWidth = 50;
+
+            let ascii = '';
+            for (const [name, count] of entries) {
+                const barLength = Math.round((count / maxCount) * maxBarWidth);
+                const severity = getSeverityForConstraint(name);
+                const barChar = '█';
+                const padding = name.length < 12 ? ' '.repeat(12 - name.length) : '';
+
+                ascii += `<span class="label">${name}${padding}</span> `;
+                ascii += `<span class="bar-${severity}">${barChar.repeat(barLength)}</span>`;
+                ascii += ` <span class="value">${count}条</span>\n`;
+            }
+
+            container.innerHTML = ascii;
+        }
+
+        // 渲染严重程度分布ASCII图
+        function renderSeverityChart(bySeverity) {
+            const container = document.getElementById('severityChart');
+            if (!bySeverity || Object.keys(bySeverity).length === 0) {
+                container.innerHTML = '<span class="value">（无违反记录）</span>';
+                return;
+            }
+
+            const severityConfig = {
+                'critical': { label: '严重(Critical)', char: '█', color: 'bar-critical' },
+                'warning': { label: '警告(Warning)', char: '█', color: 'bar-warning' },
+                'info': { label: '提示(Info)', char: '█', color: 'bar-info' }
+            };
+
+            const entries = Object.entries(bySeverity);
+            const maxCount = Math.max(...entries.map(e => e[1]));
+            const maxBarWidth = 40;
+
+            let ascii = '';
+            for (const [severity, count] of entries) {
+                const config = severityConfig[severity] || { label: severity, char: '█', color: 'bar-warning' };
+                const barLength = Math.round((count / maxCount) * maxBarWidth);
+                const padding = config.label.length < 16 ? ' '.repeat(16 - config.label.length) : '';
+
+                ascii += `<span class="label">${config.label}${padding}</span> `;
+                ascii += `<span class="${config.color}">${config.char.repeat(barLength)}</span>`;
+                ascii += ` <span class="value">${count}条</span>\n`;
+            }
+
+            container.innerHTML = ascii;
+        }
+
+        // 渲染违反明细列表（按患者聚合）
+        function renderViolationsList(violations) {
+            const container = document.getElementById('violationsList');
+
+            if (!violations || violations.length === 0) {
+                container.innerHTML = `
+                    <div class="no-data">
+                        <div class="icon">✅</div>
+                        <p>恭喜！未发现违规记录</p>
+                    </div>
+                `;
+                return;
+            }
+
+            // 按患者聚合
+            const byPatient = {};
+            for (const v of violations) {
+                const pid = v.patient_id;
+                if (!byPatient[pid]) {
+                    byPatient[pid] = [];
+                }
+                byPatient[pid].push(v);
+            }
+
+            // 按违规数量降序排序
+            const sortedPatients = Object.entries(byPatient)
+                .sort((a, b) => b[1].length - a[1].length);
+
+            let html = '';
+            for (const [patientId, patientViolations] of sortedPatients) {
+                const first = patientViolations[0];
+                const patientInfo = `${first.patient_gender || ''} / ${first.patient_age || ''}岁 / 主诊: ${first.main_diagnosis || ''}`;
+
+                html += `
+                    <div class="patient-group">
+                        <div class="patient-header">
+                            <div>
+                                <span class="patient-id">患者ID: ${escapeHtml(patientId)}</span>
+                                <span class="patient-info">${escapeHtml(patientInfo)}</span>
+                            </div>
+                            <span class="violation-count">${patientViolations.length}条违规</span>
+                        </div>
+                        <div class="violation-list">
+                `;
+
+                for (const v of patientViolations) {
+                    html += `
+                        <div class="violation-item">
+                            <div class="severity-indicator ${v.severity || 'warning'}"></div>
+                            <div class="violation-content">
+                                <div class="constraint-name">
+                                    ${escapeHtml(v.constraint_name || '')}
+                                    <span class="severity-badge ${v.severity || 'warning'}">${getSeverityLabel(v.severity)}</span>
+                                </div>
+                                <div class="constraint-desc">${escapeHtml(v.constraint_description || '')}</div>
+                                <div class="actual-value">实际值: ${escapeHtml(v.actual_value || '')}</div>
+                                <div class="suggestion">整改建议: ${escapeHtml(v.suggestion || '')}</div>
+                            </div>
+                        </div>
+                    `;
+                }
+
+                html += `
+                        </div>
+                    </div>
+                `;
+            }
+
+            container.innerHTML = html;
+        }
+
+        // 获取约束对应的严重程度
+        function getSeverityForConstraint(constraintName) {
+            const severityMap = {
+                '主诊断-必做检查': 'warning',
+                '性别-诊断互斥': 'critical',
+                '年龄-疾病谱': 'critical',
+                '主诊断-手术匹配': 'warning',
+                '主诊断-既往史': 'info',
+                '手术-麻醉方式': 'warning'
+            };
+            return severityMap[constraintName] || 'warning';
+        }
+
+        // 获取严重程度标签
+        function getSeverityLabel(severity) {
+            const labels = {
+                'critical': '严重',
+                'warning': '警告',
+                'info': '提示'
+            };
+            return labels[severity] || '未知';
+        }
+
+        // HTML转义
+        function escapeHtml(text) {
+            if (!text) return '';
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+
+        // 显示错误
+        function showError(message) {
+            document.getElementById('violationsList').innerHTML = `
+                <div class="no-data">
+                    <div class="icon">❌</div>
+                    <p>${escapeHtml(message)}</p>
+                </div>
+            `;
+        }
+
+        // 导出CSV
+        document.getElementById('exportCsvBtn').addEventListener('click', function() {
+            if (!ledgerData || !ledgerData.violations) {
+                alert('没有可导出的数据');
+                return;
+            }
+
+            let csv = '\uFEFF'; // BOM for UTF-8
+            csv += '患者ID,性别,年龄,主诊断,约束类型,严重程度,违规描述,实际值,整改建议\n';
+
+            for (const v of ledgerData.violations) {
+                const row = [
+                    v.patient_id || '',
+                    v.patient_gender || '',
+                    v.patient_age || '',
+                    v.main_diagnosis || '',
+                    v.constraint_name || '',
+                    getSeverityLabel(v.severity) || '',
+                    v.constraint_description || '',
+                    v.actual_value || '',
+                    v.suggestion || ''
+                ].map(cell => {
+                    const str = String(cell).replace(/"/g, '""');
+                    return `"${str}"`;
+                }).join(',');
+                csv += row + '\n';
+            }
+
+            const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+            const link = document.createElement('a');
+            link.href = URL.createObjectURL(blob);
+            link.download = `Ledger报告_${new Date().toISOString().slice(0,10)}.csv`;
+            link.click();
+        });
+
+        // 打印
+        document.getElementById('printBtn').addEventListener('click', function() {
+            window.print();
+        });
+
+        // 页面加载完成后初始化
+        document.addEventListener('DOMContentLoaded', init);
+    </script>
+
+    <!-- 如有需要，可通过此标签嵌入数据 -->
+    <!-- <script id="ledgerData" type="application/json">{JSON数据}</script> -->
+</body>
+</html>

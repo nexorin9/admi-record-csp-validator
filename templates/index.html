@@ -1,0 +1,577 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>入院记录CSP逻辑验证器</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", "PingFang SC", "Hiragino Sans GB", sans-serif;
+            background: #f5f7fa;
+            color: #333;
+            line-height: 1.6;
+        }
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 20px;
+        }
+        /* 头部样式 */
+        .header {
+            background: linear-gradient(135deg, #1890ff 0%, #0050b3 100%);
+            color: white;
+            padding: 30px 0;
+            margin-bottom: 30px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.15);
+        }
+        .header h1 {
+            text-align: center;
+            font-size: 28px;
+            font-weight: 600;
+        }
+        .header p {
+            text-align: center;
+            margin-top: 8px;
+            opacity: 0.9;
+            font-size: 14px;
+        }
+        /* 上传区域 */
+        .upload-section {
+            background: white;
+            border-radius: 8px;
+            padding: 30px;
+            margin-bottom: 24px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+        }
+        .upload-section h2 {
+            font-size: 18px;
+            margin-bottom: 20px;
+            color: #1890ff;
+            border-left: 4px solid #1890ff;
+            padding-left: 12px;
+        }
+        .upload-form {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 16px;
+            align-items: center;
+        }
+        .file-input-wrapper {
+            position: relative;
+            flex: 1;
+            min-width: 300px;
+        }
+        .file-input {
+            width: 100%;
+            padding: 12px 16px;
+            border: 2px dashed #d9d9d9;
+            border-radius: 6px;
+            font-size: 14px;
+            cursor: pointer;
+            transition: border-color 0.3s;
+        }
+        .file-input:hover {
+            border-color: #1890ff;
+        }
+        .btn {
+            padding: 12px 32px;
+            border: none;
+            border-radius: 6px;
+            font-size: 16px;
+            font-weight: 500;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+        .btn-primary {
+            background: #1890ff;
+            color: white;
+        }
+        .btn-primary:hover {
+            background: #0050b3;
+        }
+        .btn-primary:disabled {
+            background: #d9d9d9;
+            cursor: not-allowed;
+        }
+        /* 结果区域 */
+        .results-section {
+            background: white;
+            border-radius: 8px;
+            padding: 30px;
+            margin-bottom: 24px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+            display: none;
+        }
+        .results-section.show {
+            display: block;
+        }
+        .results-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 24px;
+            flex-wrap: wrap;
+            gap: 16px;
+        }
+        .results-header h2 {
+            font-size: 18px;
+            color: #1890ff;
+            border-left: 4px solid #1890ff;
+            padding-left: 12px;
+        }
+        /* 摘要卡片 */
+        .summary-cards {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 16px;
+            margin-bottom: 24px;
+        }
+        .summary-card {
+            background: linear-gradient(135deg, #f6ffed 0%, #e6fffb 100%);
+            border: 1px solid #b7eb8f;
+            border-radius: 8px;
+            padding: 20px;
+            text-align: center;
+        }
+        .summary-card.critical {
+            background: linear-gradient(135deg, #fff1f0 0%, #ffebe8 100%);
+            border-color: #ffa39e;
+        }
+        .summary-card.warning {
+            background: linear-gradient(135deg, #fffbe6 0%, #fff7e6 100%);
+            border-color: #ffe58f;
+        }
+        .summary-card.info {
+            background: linear-gradient(135deg, #e6f7ff 0%, #bae7ff 100%);
+            border-color: #91d5ff;
+        }
+        .summary-card .number {
+            font-size: 36px;
+            font-weight: 700;
+            color: #333;
+        }
+        .summary-card .label {
+            font-size: 14px;
+            color: #666;
+            margin-top: 4px;
+        }
+        /* 约束类型分布 */
+        .constraint-distribution {
+            margin-bottom: 24px;
+        }
+        .constraint-distribution h3 {
+            font-size: 16px;
+            margin-bottom: 12px;
+            color: #333;
+        }
+        .bar-chart {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+        .bar-item {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+        .bar-label {
+            width: 150px;
+            font-size: 13px;
+            color: #666;
+            text-align: right;
+            flex-shrink: 0;
+        }
+        .bar-container {
+            flex: 1;
+            height: 24px;
+            background: #f5f5f5;
+            border-radius: 4px;
+            overflow: hidden;
+        }
+        .bar-fill {
+            height: 100%;
+            border-radius: 4px;
+            transition: width 0.5s ease;
+        }
+        .bar-fill.critical { background: #ff4d4f; }
+        .bar-fill.warning { background: #faad14; }
+        .bar-fill.info { background: #1890ff; }
+        .bar-value {
+            width: 50px;
+            font-size: 14px;
+            font-weight: 600;
+            color: #333;
+        }
+        /* 违规明细表 */
+        .violations-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 14px;
+        }
+        .violations-table th {
+            background: #fafafa;
+            padding: 12px 8px;
+            text-align: left;
+            font-weight: 600;
+            color: #333;
+            border-bottom: 2px solid #e8e8e8;
+            position: sticky;
+            top: 0;
+        }
+        .violations-table td {
+            padding: 12px 8px;
+            border-bottom: 1px solid #e8e8e8;
+            vertical-align: top;
+        }
+        .violations-table tr:hover {
+            background: #fafafa;
+        }
+        .severity-badge {
+            display: inline-block;
+            padding: 2px 8px;
+            border-radius: 4px;
+            font-size: 12px;
+            font-weight: 500;
+        }
+        .severity-badge.critical {
+            background: #fff1f0;
+            color: #cf1322;
+            border: 1px solid #ffa39e;
+        }
+        .severity-badge.warning {
+            background: #fffbe6;
+            color: #d48806;
+            border: 1px solid #ffe58f;
+        }
+        .severity-badge.info {
+            background: #e6f7ff;
+            color: #096dd9;
+            border: 1px solid #91d5ff;
+        }
+        .download-btn {
+            display: inline-block;
+            padding: 8px 16px;
+            background: #52c41a;
+            color: white;
+            border-radius: 4px;
+            text-decoration: none;
+            font-size: 14px;
+            cursor: pointer;
+            border: none;
+        }
+        .download-btn:hover {
+            background: #389e0d;
+        }
+        /* 错误提示 */
+        .error-message {
+            background: #fff1f0;
+            border: 1px solid #ffa39e;
+            border-radius: 6px;
+            padding: 16px;
+            color: #cf1322;
+            margin-top: 16px;
+        }
+        /* 加载状态 */
+        .loading {
+            text-align: center;
+            padding: 40px;
+            color: #666;
+        }
+        .loading::after {
+            content: '';
+            display: inline-block;
+            width: 20px;
+            height: 20px;
+            border: 2px solid #1890ff;
+            border-radius: 50%;
+            border-top-color: transparent;
+            animation: spin 1s linear infinite;
+            margin-left: 12px;
+            vertical-align: middle;
+        }
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+        /* 页脚 */
+        .footer {
+            text-align: center;
+            padding: 20px;
+            color: #999;
+            font-size: 12px;
+        }
+        /* 响应式 */
+        @media (max-width: 768px) {
+            .summary-cards {
+                grid-template-columns: repeat(2, 1fr);
+            }
+            .violations-table {
+                font-size: 12px;
+            }
+            .violations-table th, .violations-table td {
+                padding: 8px 4px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>入院记录CSP逻辑验证器</h1>
+        <p>基于约束满足问题（CSP）的入院记录逻辑验证系统</p>
+    </div>
+
+    <div class="container">
+        <!-- 上传区域 -->
+        <div class="upload-section">
+            <h2>上传CSV文件</h2>
+            <form id="uploadForm" class="upload-form" enctype="multipart/form-data">
+                <div class="file-input-wrapper">
+                    <input type="file" id="csvFile" name="file" accept=".csv" class="file-input" required>
+                </div>
+                <button type="submit" class="btn btn-primary" id="submitBtn">开始验证</button>
+            </form>
+            <div id="errorContainer"></div>
+        </div>
+
+        <!-- 结果区域 -->
+        <div class="results-section" id="resultsSection">
+            <div class="results-header">
+                <h2>验证结果</h2>
+                <button class="download-btn" id="downloadBtn">导出CSV报告</button>
+            </div>
+
+            <!-- 摘要卡片 -->
+            <div class="summary-cards" id="summaryCards"></div>
+
+            <!-- 约束类型分布 -->
+            <div class="constraint-distribution" id="constraintDistribution"></div>
+
+            <!-- 违规明细表 -->
+            <h3 style="font-size: 16px; margin-bottom: 12px; color: #333;">违规明细</h3>
+            <div style="overflow-x: auto;">
+                <table class="violations-table" id="violationsTable">
+                    <thead>
+                        <tr>
+                            <th>患者ID</th>
+                            <th>基本信息</th>
+                            <th>主诊断</th>
+                            <th>约束类型</th>
+                            <th>严重程度</th>
+                            <th>违规描述</th>
+                            <th>实际值</th>
+                            <th>整改建议</th>
+                        </tr>
+                    </thead>
+                    <tbody id="violationsBody"></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <div class="footer">
+        <p>入院记录CSP逻辑验证器 v1.0.0 | 技术支持：基于 python-constraint 约束引擎</p>
+    </div>
+
+    <script>
+        // 表单提交处理
+        document.getElementById('uploadForm').addEventListener('submit', async function(e) {
+            e.preventDefault();
+
+            const fileInput = document.getElementById('csvFile');
+            const submitBtn = document.getElementById('submitBtn');
+            const errorContainer = document.getElementById('errorContainer');
+            const resultsSection = document.getElementById('resultsSection');
+
+            // 清除之前的错误
+            errorContainer.innerHTML = '';
+            resultsSection.classList.remove('show');
+
+            if (!fileInput.files || !fileInput.files[0]) {
+                errorContainer.innerHTML = '<div class="error-message">请选择CSV文件</div>';
+                return;
+            }
+
+            // 显示加载状态
+            submitBtn.disabled = true;
+            submitBtn.innerHTML = '验证中<span style="display:inline-block;animation:spin 1s linear infinite;margin-left:8px;">⟳</span>';
+
+            const formData = new FormData();
+            formData.append('file', fileInput.files[0]);
+
+            try {
+                const response = await fetch('/validate', {
+                    method: 'POST',
+                    body: formData
+                });
+
+                const data = await response.json();
+
+                if (!response.ok) {
+                    throw new Error(data.error || '验证失败');
+                }
+
+                // 渲染结果
+                renderResults(data);
+
+                // 显示结果区域
+                resultsSection.classList.add('show');
+
+                // 滚动到结果区域
+                resultsSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
+
+            } catch (error) {
+                errorContainer.innerHTML = `<div class="error-message">${error.message}</div>`;
+            } finally {
+                submitBtn.disabled = false;
+                submitBtn.textContent = '开始验证';
+            }
+        });
+
+        // 渲染验证结果
+        function renderResults(data) {
+            // 渲染摘要卡片
+            const summaryCards = document.getElementById('summaryCards');
+            const summary = data.summary || {};
+            const totalViolations = summary.total_violations || 0;
+            const recordsWithViolations = summary.records_with_violations || 0;
+            const bySeverity = summary.by_severity || {};
+
+            summaryCards.innerHTML = `
+                <div class="summary-card">
+                    <div class="number">${totalViolations}</div>
+                    <div class="label">约束违反总数</div>
+                </div>
+                <div class="summary-card critical">
+                    <div class="number">${bySeverity.critical || 0}</div>
+                    <div class="label">严重违规</div>
+                </div>
+                <div class="summary-card warning">
+                    <div class="number">${bySeverity.warning || 0}</div>
+                    <div class="label">警告</div>
+                </div>
+                <div class="summary-card info">
+                    <div class="number">${bySeverity.info || 0}</div>
+                    <div class="label">提示</div>
+                </div>
+            `;
+
+            // 渲染约束类型分布
+            const constraintDistribution = document.getElementById('constraintDistribution');
+            const byConstraint = summary.by_constraint || {};
+
+            if (Object.keys(byConstraint).length > 0) {
+                const maxCount = Math.max(...Object.values(byConstraint));
+
+                let barsHtml = '';
+                for (const [name, count] of Object.entries(byConstraint)) {
+                    const percentage = (count / maxCount) * 100;
+                    const severity = getSeverityForConstraint(name);
+                    barsHtml += `
+                        <div class="bar-item">
+                            <span class="bar-label">${name}</span>
+                            <div class="bar-container">
+                                <div class="bar-fill ${severity}" style="width: ${percentage}%"></div>
+                            </div>
+                            <span class="bar-value">${count}条</span>
+                        </div>
+                    `;
+                }
+
+                constraintDistribution.innerHTML = `
+                    <h3>约束类型分布</h3>
+                    <div class="bar-chart">${barsHtml}</div>
+                `;
+            } else {
+                constraintDistribution.innerHTML = '';
+            }
+
+            // 渲染违规明细表
+            const violationsBody = document.getElementById('violationsBody');
+            const violations = data.violations || [];
+
+            if (violations.length === 0) {
+                violationsBody.innerHTML = '<tr><td colspan="8" style="text-align:center;padding:40px;color:#999;">恭喜！未发现违规记录</td></tr>';
+            } else {
+                violationsBody.innerHTML = violations.map(v => `
+                    <tr>
+                        <td>${escapeHtml(v.patient_id || '')}</td>
+                        <td>${escapeHtml(v.patient_gender || '')}/${escapeHtml(String(v.patient_age || ''))}岁</td>
+                        <td>${escapeHtml(v.main_diagnosis || '')}</td>
+                        <td>${escapeHtml(v.constraint_name || '')}</td>
+                        <td><span class="severity-badge ${v.severity || 'warning'}">${getSeverityLabel(v.severity)}</span></td>
+                        <td>${escapeHtml(v.constraint_description || '')}</td>
+                        <td>${escapeHtml(v.actual_value || '')}</td>
+                        <td>${escapeHtml(v.suggestion || '')}</td>
+                    </tr>
+                `).join('');
+            }
+        }
+
+        // 获取约束对应的严重程度
+        function getSeverityForConstraint(constraintName) {
+            const severityMap = {
+                '主诊断-必做检查': 'warning',
+                '性别-诊断互斥': 'critical',
+                '年龄-疾病谱': 'critical',
+                '主诊断-手术匹配': 'warning',
+                '主诊断-既往史': 'info',
+                '手术-麻醉方式': 'warning'
+            };
+            return severityMap[constraintName] || 'warning';
+        }
+
+        // 获取严重程度标签
+        function getSeverityLabel(severity) {
+            const labels = {
+                'critical': '严重',
+                'warning': '警告',
+                'info': '提示'
+            };
+            return labels[severity] || '未知';
+        }
+
+        // HTML转义
+        function escapeHtml(text) {
+            if (!text) return '';
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+
+        // 下载CSV报告
+        document.getElementById('downloadBtn').addEventListener('click', function() {
+            const table = document.getElementById('violationsTable');
+            const rows = table.querySelectorAll('tbody tr');
+
+            if (rows.length === 0 || (rows.length === 1 && rows[0].querySelector('td').colSpan === 8)) {
+                alert('没有可导出的数据');
+                return;
+            }
+
+            let csv = '\uFEFF'; // BOM for UTF-8
+            csv += '患者ID,性别,年龄,主诊断,约束类型,严重程度,违规描述,实际值,整改建议\n';
+
+            rows.forEach(row => {
+                const cells = row.querySelectorAll('td');
+                if (cells.length === 8) {
+                    const rowData = Array.from(cells).map(cell => {
+                        let text = cell.textContent.replace(/"/g, '""');
+                        return `"${text}"`;
+                    }).join(',');
+                    csv += rowData + '\n';
+                }
+            });
+
+            const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+            const link = document.createElement('a');
+            link.href = URL.createObjectURL(blob);
+            link.download = `验证报告_${new Date().toISOString().slice(0,10)}.csv`;
+            link.click();
+        });
+    </script>
+</body>
+</html>
